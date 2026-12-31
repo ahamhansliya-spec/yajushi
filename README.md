@@ -76,3 +76,17 @@ When `npm run dev` is running on your laptop, make sure your phone is on the **s
 3. Copy the free link it gives you!
 
 The site already includes a `<meta name="robots" content="noindex">` tag so search engines will not list it.
+
+---
+
+## 6. How to add your New Year note later
+
+1. Open **`src/config.js`**.
+2. Find the line:
+   ```js
+   newYearNote: '',
+   ```
+3. Paste your message inside the quotes (you can use backticks `` `...` `` for multiple lines).
+   - While it is empty (`''`), the envelope stays completely hidden.
+   - Once it has text, a **`💌 A letter for you`** envelope automatically appears after the bouquet scene!
+4. Run `npm run build` (or push to GitHub so Vercel/Netlify auto-updates) to publish the updated site.
