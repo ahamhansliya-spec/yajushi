@@ -42,6 +42,12 @@ const muteBtn = document.getElementById('mute-btn');
 const actionBar = document.getElementById('action-bar');
 const actionBtn = document.getElementById('action-btn');
 
+const ferrisBar = document.getElementById('ferris-bar');
+const ahamBubble = document.getElementById('aham-bubble');
+const launchFwBtn = document.getElementById('launch-fw-btn');
+const selfieBtn = document.getElementById('selfie-btn');
+const ferrisExitBtn = document.getElementById('ferris-exit-btn');
+
 const unlockModal = document.getElementById('unlock-modal');
 const goMuseumBtn = document.getElementById('go-museum-btn');
 
@@ -136,6 +142,17 @@ const DANCE_DURATION = 30.0;
 
 let isRidingFerris = false;
 let ferrisRideTimer = 0;
+let ferrisTopPaused = false;
+let ferrisTopTimer = 0;
+let ferrisAngle = 0;
+let bubbleTimer = 0;
+let bubbleIndex = 0;
+const FERRIS_BUBBLES = [
+  'Look at those lights! ✨',
+  'Best view of the island! 🎡',
+  'Happy New Year 2027, bestie! 🎉',
+  'Make a wish! 🏮',
+];
 const FERRIS_DURATION = 25.0;
 
 let isOnYacht = false;
@@ -444,6 +461,10 @@ mediaModal.addEventListener('click', (e) => {
 function startFerrisRide() {
   isRidingFerris = true;
   ferrisRideTimer = 0;
+  ferrisTopPaused = false;
+  ferrisTopTimer = 0;
+  ferrisAngle = 0;
+  bubbleTimer = 0;
   isDancing = false;
   isOnYacht = false;
   input.setEnabled(false);
@@ -452,13 +473,19 @@ function startFerrisRide() {
   yajushi.setSeated();
   aham.setSeated();
   setHint(CONFIG.hints.ferris);
-  actionBtn.textContent = 'Get off';
-  actionBar.classList.remove('hidden');
+  actionBar.classList.add('hidden');
+  ferrisBar.classList.remove('hidden');
+  ahamBubble.textContent = FERRIS_BUBBLES[0];
+  ahamBubble.classList.remove('hidden');
 }
 
 function exitFerrisRide() {
   isRidingFerris = false;
   ferrisRideTimer = 0;
+  ferrisTopPaused = false;
+  ferrisTopTimer = 0;
+  ferrisBar.classList.add('hidden');
+  ahamBubble.classList.add('hidden');
   yajushi.resetPose();
   aham.resetPose();
   yajushi.root.position.set(world.ferrisZone.x, 0.48, world.ferrisZone.z);
@@ -468,6 +495,36 @@ function exitFerrisRide() {
   input.setEnabled(true);
   setHint(museumUnlocked ? CONFIG.hints.museumUnlocked : CONFIG.hints.start);
 }
+
+launchFwBtn.addEventListener('click', () => {
+  if (!fireworks || !yajushi) return;
+  fireworks.spawnBurst(
+    new THREE.Vector3(
+      yajushi.root.position.x + (Math.random() - 0.5) * 18,
+      yajushi.root.position.y + 7 + Math.random() * 6,
+      yajushi.root.position.z - 10 - Math.random() * 8
+    ),
+    { heart: Math.random() < 0.35, size: 1.2 }
+  );
+  world.spawnLantern();
+});
+
+selfieBtn.addEventListener('click', () => {
+  if (!renderer || !scene || !camera) return;
+  renderer.render(scene, camera);
+  try {
+    const url = renderer.domElement.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'yajushi-aham-ferris-2027.png';
+    a.click();
+    ahamBubble.textContent = 'Selfie saved! 📸';
+  } catch {
+    ahamBubble.textContent = 'Say cheese! 📸';
+  }
+});
+
+ferrisExitBtn.addEventListener('click', exitFerrisRide);
 
 function startCoupleDance() {
   isDancing = true;
@@ -649,8 +706,28 @@ function animate() {
       actionBtn.textContent = 'Back to island';
       actionBar.classList.remove('hidden');
     } else if (isRidingFerris) {
-      ferrisRideTimer += dt;
-      world.ferrisWheel.rotation.z = (ferrisRideTimer / FERRIS_DURATION) * Math.PI * 2;
+      // Stop at the top (π/2) for 10 seconds with a big fireworks show!
+      if (!ferrisTopPaused && ferrisAngle >= Math.PI / 2 && ferrisAngle < Math.PI / 2 + 0.08) {
+        ferrisTopPaused = true;
+        ferrisTopTimer = 0;
+      }
+      if (ferrisTopPaused && ferrisTopTimer < 10.0) {
+        ferrisTopTimer += dt;
+        fireworkCooldown -= dt;
+        if (fireworkCooldown <= 0) {
+          fireworkCooldown = 0.65;
+          fireworks.spawnBurst(
+            new THREE.Vector3(15.5 + (Math.random() - 0.5) * 18, 17 + Math.random() * 6, -24 - Math.random() * 6),
+            { heart: Math.random() < 0.4, size: 1.25 }
+          );
+          world.spawnLantern();
+        }
+      } else {
+        ferrisRideTimer += dt;
+        ferrisAngle = (ferrisRideTimer / FERRIS_DURATION) * Math.PI * 2;
+      }
+      world.ferrisWheel.rotation.z = ferrisAngle;
+
       const gondola = world.gondolaPivots[0];
       gondola.updateWorldMatrix(true, false);
       const wp = new THREE.Vector3();
@@ -661,11 +738,18 @@ function animate() {
       aham.root.rotation.y = 0;
       yajushi.setSeated();
       aham.setSeated();
-      camDesired.set(wp.x, wp.y + 0.8, wp.z + 5.6);
+
+      bubbleTimer += dt;
+      if (bubbleTimer > 3.6) {
+        bubbleTimer = 0;
+        bubbleIndex = (bubbleIndex + 1) % FERRIS_BUBBLES.length;
+        ahamBubble.textContent = FERRIS_BUBBLES[bubbleIndex];
+      }
+
+      camDesired.set(wp.x, wp.y + 0.8, wp.z + 5.8);
       camera.position.lerp(camDesired, 0.12);
-      camera.lookAt(wp.x, wp.y + 0.4, wp.z);
-      actionBtn.textContent = 'Get off';
-      actionBar.classList.remove('hidden');
+      camera.lookAt(wp.x, wp.y + 0.35, wp.z);
+
       if (ferrisRideTimer >= FERRIS_DURATION) exitFerrisRide();
     } else if (isDancing) {
       danceTimer += dt;
