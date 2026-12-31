@@ -946,7 +946,6 @@ function animate() {
       }
       if (!textFinaleFired) {
         textFinaleFired = true;
-        fireworks.spawnTextBurst(CONFIG.friendshipFireworkText, new THREE.Vector3(c.x, 7.6, c.z - 10));
         friendshipBanner.classList.remove('hidden');
         if (CONFIG.newYearNote && CONFIG.newYearNote.trim().length > 0) {
           envelopeBtn.classList.remove('hidden');
