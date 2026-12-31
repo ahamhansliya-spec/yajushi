@@ -89,31 +89,47 @@ export class FireworksSystem {
     this.flashLight.intensity = Math.max(this.flashLight.intensity, 5.5 * size);
   }
 
-  // Grand finale: writes "Yajushi 💗 Aham" in glowing sparks across the sky
+  // Grand finale: wraps text onto 2 lines & scales cleanly to ALWAYS fit on phone & laptop!
   spawnTextBurst(text, center) {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
-    canvas.height = 128;
+    canvas.height = 192;
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.font = 'bold 54px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
+
+    const isNarrow = window.innerWidth < 700;
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+    // Wrap onto 2 lines if the text is long or screen is narrow
+    const words = text.split(' ');
+    let lines = [text];
+    if (words.length >= 3 && (isNarrow || text.length > 14)) {
+      const mid = Math.ceil(words.length / 2);
+      lines = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+    }
+
+    const fontSize = lines.length > 1 ? 52 : 56;
+    ctx.font = `bold ${fontSize}px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif`;
+    lines.forEach((line, i) => {
+      const y = canvas.height / 2 + (i - (lines.length - 1) / 2) * 66;
+      ctx.fillText(line, canvas.width / 2, y);
+    });
 
     const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     const pts = [];
-    const step = window.innerWidth < 768 ? 5 : 4;
+    const step = isNarrow ? 5 : 4;
+    const scale = isNarrow ? 0.024 : 0.036;
 
     for (let y = 0; y < canvas.height; y += step) {
       for (let x = 0; x < canvas.width; x += step) {
         const alpha = data[(y * canvas.width + x) * 4 + 3];
         if (alpha > 150) {
           pts.push(
-            center.x + (x - canvas.width / 2) * 0.048,
-            center.y - (y - canvas.height / 2) * 0.048,
-            center.z + (Math.random() - 0.5) * 0.25
+            center.x + (x - canvas.width / 2) * scale,
+            center.y - (y - canvas.height / 2) * scale,
+            center.z + (Math.random() - 0.5) * 0.22
           );
         }
       }
@@ -124,7 +140,7 @@ export class FireworksSystem {
 
     const mat = new THREE.PointsMaterial({
       color: '#ff9ec2',
-      size: 0.42,
+      size: isNarrow ? 0.34 : 0.42,
       transparent: true,
       opacity: 1,
       blending: THREE.AdditiveBlending,
@@ -140,7 +156,7 @@ export class FireworksSystem {
       mat,
       velocities: [],
       life: 0,
-      maxLife: 4.5,
+      maxLife: 4.8,
       isText: true,
     });
 
