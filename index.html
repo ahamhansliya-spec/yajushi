@@ -7,31 +7,32 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="description" content="A special New Year 2027 surprise." />
     <meta name="theme-color" content="#0b0b22" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <title>For my bestie Yajushi ✨</title>
+    <title>New Year 2027 Surprise ✨</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <canvas id="game-canvas"></canvas>
+    <canvas id="game-canvas" class="hidden"></canvas>
 
-    <!-- Loading Screen -->
+    <!-- Loading Screen (NO name) -->
     <div id="loading-screen" class="overlay active">
       <div class="loading-content">
         <div class="loading-heart">✨</div>
-        <h1 class="loading-title">Preparing our 2027 island…</h1>
-        <p class="loading-sub">Just a moment, Yajushi!</p>
+        <h1 class="loading-title">Preparing your 2027 surprise…</h1>
+        <p class="loading-sub">Just a moment</p>
         <div class="loading-bar"><div class="loading-bar-fill" id="loading-fill"></div></div>
       </div>
     </div>
 
-    <!-- Countdown / Welcome Screen -->
+    <!-- 1. Countdown Screen (NO name anywhere) -->
     <div id="countdown-screen" class="overlay">
       <canvas id="countdown-stars"></canvas>
       <div class="countdown-content">
         <div class="countdown-deco">✨ 🎉 🎆 ✨</div>
-        <h1 id="countdown-heading" class="countdown-title">For my bestie Yajushi</h1>
-        <p id="countdown-subtitle" class="countdown-sub">Counting down to New Year 2027 together</p>
+        <h1 id="countdown-heading" class="countdown-title">New Year 2027 Surprise ✨</h1>
+        <p id="countdown-subtitle" class="countdown-sub">Something special unlocks at midnight</p>
 
         <div id="countdown-timer" class="timer-grid">
           <div class="timer-box">
@@ -51,8 +52,37 @@
             <small>Seconds</small>
           </div>
         </div>
+      </div>
+    </div>
 
-        <button id="begin-btn" class="primary-btn hidden">Tap to begin</button>
+    <!-- 2. Name Password Pop-up (NO name revealed or hinted) -->
+    <div id="password-screen" class="overlay">
+      <div id="password-card" class="password-card">
+        <div class="loading-heart" style="font-size:38px;margin-bottom:8px;">🔐</div>
+        <h1 id="password-title" class="password-title">Enter your name to open your surprise</h1>
+        <form id="password-form" autocomplete="off">
+          <input
+            id="password-input"
+            class="password-input"
+            type="text"
+            placeholder="Your name"
+            autocomplete="off"
+            spellcheck="false"
+            required
+          />
+          <button id="password-btn" type="submit" class="primary-btn" style="width:100%;">Open</button>
+        </form>
+        <p id="password-error" class="password-error hidden"></p>
+      </div>
+    </div>
+
+    <!-- 3. Post-Password Welcome Screen -->
+    <div id="welcome-screen" class="overlay">
+      <div class="countdown-content">
+        <div class="countdown-deco">🎆 🎉 ✨</div>
+        <h1 id="welcome-heading" class="countdown-title"></h1>
+        <p id="welcome-subtitle" class="countdown-sub"></p>
+        <button id="begin-btn" class="primary-btn">Tap to begin</button>
       </div>
     </div>
 
@@ -60,19 +90,20 @@
     <div id="hud" class="hidden">
       <div id="hint-pill" class="hint-pill"></div>
       <div class="hud-top-left">
-        <div id="star-pill" class="star-pill">⭐ 0 / 10</div>
+        <div id="star-pill" class="star-pill">
+          <span id="star-count-text">Stars 0/10</span>
+          <span id="star-arrow" class="star-arrow" title="Nearest star">➤</span>
+        </div>
       </div>
       <div class="hud-top-right">
         <button id="lantern-btn" class="icon-btn" aria-label="Release a sky lantern" title="Release a sky lantern">🏮</button>
         <button id="mute-btn" class="icon-btn" aria-label="Toggle sound" title="Toggle sound">🔊</button>
       </div>
 
-      <!-- Context Action Button -->
       <div id="action-bar" class="action-bar hidden">
         <button id="action-btn" class="action-btn">View</button>
       </div>
 
-      <!-- On-screen Joystick (shown on touch devices) -->
       <div id="joystick-zone" class="joystick-zone hidden" aria-hidden="true">
         <div id="joystick-base" class="joystick-base">
           <div id="joystick-knob" class="joystick-knob"></div>
@@ -80,9 +111,19 @@
       </div>
     </div>
 
-    <!-- Media Viewer Modal (Photos, Videos & Gift Notes) -->
-    <div id="media-modal" class="overlay modal-overlay">
+    <!-- Museum Unlocked Pop-up (at 10/10 stars) -->
+    <div id="unlock-modal" class="overlay modal-overlay">
       <div class="modal-card">
+        <div style="font-size:52px;margin-bottom:10px;">🎉⭐</div>
+        <h2 class="media-title">Congratulations! The museum is now unlocked</h2>
+        <p class="media-caption" style="margin-bottom:18px;">You collected all 10 glowing stars around the island!</p>
+        <button id="go-museum-btn" class="primary-btn">Go to museum</button>
+      </div>
+    </div>
+
+    <!-- Media Viewer Modal (Photos, Landscape Video, Gift Notes, Letter) -->
+    <div id="media-modal" class="overlay modal-overlay">
+      <div id="media-card" class="modal-card">
         <button id="media-close" class="modal-close" aria-label="Close">✕</button>
         <button id="media-prev" class="modal-nav modal-prev" aria-label="Previous">‹</button>
         <button id="media-next" class="modal-nav modal-next" aria-label="Next">›</button>
@@ -99,7 +140,8 @@
     <!-- Friendship Corner Finale Overlay -->
     <div id="friendship-overlay" class="hidden">
       <div id="friendship-banner" class="proposal-card hidden">
-        <h2 id="friendship-text" class="proposal-question">I love you, my bestie! Happy New Year 2027</h2>
+        <h2 id="friendship-text" class="proposal-question"></h2>
+        <button id="envelope-btn" class="primary-btn hidden" style="margin-top:12px;">💌 A letter for you</button>
       </div>
     </div>
 
