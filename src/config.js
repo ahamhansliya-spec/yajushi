@@ -3,21 +3,12 @@
 // ============================================================
 
 export const CONFIG = {
-  // Countdown target: midnight on Jan 1, 2027 in India (IST, +05:30)
-  // Add ?preview=1 to the URL while testing to skip ONLY the countdown
-  // (never skips the name password pop-up!).
-  targetDate: '2027-01-01T00:00:00+05:30',
-
   // Secret name password (case-insensitive, extra spaces ignored)
   secretName: 'Yajushi',
 
   // Character names (shown ONLY after the correct name is entered)
   playerName: 'Yajushi',
   partnerName: 'Aham',
-
-  // Countdown screen text (NO name anywhere here!)
-  countdownTitle: 'New Year 2027 Surprise ✨',
-  countdownSubtitle: 'Something special unlocks at midnight',
 
   // Name password screen text (NO hint or reveal of the name!)
   passwordTitle: 'Enter your name to open your surprise',
@@ -56,7 +47,7 @@ export const CONFIG = {
 
   // Music file path (exact filename inside public/assets/music/)
   music: {
-    background: './assets/music/A Thousand Years - Christina Perri [ Lyrics + Vietsub ].mp3',
+    background: './assets/music/a-thousand-years.mp3',
   },
 
   // Surprise Gift Box Notes
@@ -78,17 +69,17 @@ export const CONFIG = {
   // ALL real photos from public/assets/photos/ (exact case-sensitive filenames)
   photos: [
     {
-      file: './assets/photos/WhatsApp Image 2026-12-31 at 16.47.450.jpeg',
+      file: './assets/photos/photo1.jpeg',
       title: 'Bestie Memory 1',
       caption: 'One of my favorite moments together.',
     },
     {
-      file: './assets/photos/WhatsApp Image 2026-12-31 at 16.47.48.jpeg',
+      file: './assets/photos/photo2.jpeg',
       title: 'Bestie Memory 2',
       caption: 'Good times and endless laughs.',
     },
     {
-      file: './assets/photos/WhatsApp Image 2026-12-31 at 16.47.49.jpeg',
+      file: './assets/photos/photo3.jpeg',
       title: 'Bestie Memory 3',
       caption: 'Here is to many more memories in 2027!',
     },
@@ -97,7 +88,7 @@ export const CONFIG = {
   // ALL real videos from public/assets/videos/ (landscape MP4 with sound!)
   videos: [
     {
-      file: './assets/videos/WhatsApp Video 2026-12-31 at 16.55.44.mp4',
+      file: './assets/videos/memory-landscape.mp4',
       title: 'Special Memory Video',
       caption: 'Turn up your volume and enjoy this memory ✨',
     },

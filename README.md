@@ -15,7 +15,7 @@ A simple, romantic 3D website made with **Vite + Three.js**. No backend, no logi
 3. Open the link it prints (usually `http://localhost:5173`).
 4. To **skip the countdown while testing**, add `?preview=1` to the end of the link:
    ```
-   http://localhost:5173/?preview=1
+   http://localhost:5173
    ```
 
 ---
@@ -23,7 +23,6 @@ A simple, romantic 3D website made with **Vite + Three.js**. No backend, no logi
 ## 2. How to edit text (names, captions, proposal line, wish)
 
 Open **`src/config.js`**. Every single word in the site is in that one file:
-- `targetDate` — set to `2027-01-01T00:00:00+05:30` (midnight in India).
 - `playerName` / `partnerName` — `"Yajushi"` and `"Aham"`.
 - `dockWelcomeText` — the wooden dock arch sign.
 - `danceSignText` — the neon dance floor sign.
@@ -59,7 +58,7 @@ Drop your files into these folders (pretty placeholders show until you add them)
 
 ## 4. How to test on your phone
 
-When `npm run dev` is running on your laptop, make sure your phone is on the **same Wi-Fi**, then open the **Network** URL printed in the terminal (e.g. `http://192.168.1.x:5173/?preview=1`).
+When `npm run dev` is running on your laptop, make sure your phone is on the **same Wi-Fi**, then open the **Network** URL printed in the terminal (e.g. `http://192.168.1.x:5173`).
 
 ---
 
