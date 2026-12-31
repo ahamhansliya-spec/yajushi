@@ -113,26 +113,137 @@ export function buildWorld(scene, config) {
   moon.position.set(-36, 36, -54);
   scene.add(moon);
 
-  // Aurora ribbons swaying softly across the sky
-  const auroraGroup = new THREE.Group();
-  const auroraColors = ['#5ce1e6', '#c77dff', '#72efdd'];
-  for (let i = 0; i < 3; i++) {
-    const ribbon = new THREE.Mesh(
-      new THREE.PlaneGeometry(78, 12, 20, 1),
-      new THREE.MeshBasicMaterial({
-        color: auroraColors[i],
-        transparent: true,
-        opacity: 0.14,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    ribbon.position.set(-10 + i * 12, 28 + i * 4, -52 - i * 6);
-    ribbon.rotation.z = (i - 1) * 0.08;
-    auroraGroup.add(ribbon);
+  // --- Custom GLSL Aurora Borealis Sky Dome (matches real northern lights photo) ---
+  const auroraUniforms = {
+    uTime: { value: 0 },
+    uIntensity: { value: 1.0 },
+  };
+  const auroraSkyMat = new THREE.ShaderMaterial({
+    uniforms: auroraUniforms,
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uIntensity;
+      varying vec3 vDir;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p *= 2.02;
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      vec3 auroraCurtain(vec2 uv, float shift, float speed, float height) {
+        float t = uTime * speed + shift;
+        // Flowing wavy horizontal ribbon path
+        float wave = fbm(vec2(uv.x * 1.6 + t * 0.14, t * 0.06)) * 0.28;
+        wave += sin(uv.x * 2.7 - t * 0.22) * 0.06;
+        float y = uv.y - height - wave;
+
+        // Sharp lower edge fading softly upward into the dark sky
+        float lowerEdge = smoothstep(-0.02, 0.045, y);
+        float upperFade = 1.0 - smoothstep(0.05, 0.42, y);
+        float mask = lowerEdge * upperFade;
+
+        // Thin vertical rays stretching upward from the ribbon
+        float rayNoise = fbm(vec2(uv.x * 14.0 + t * 0.18, uv.y * 1.8 - t * 0.08));
+        float rays = pow(smoothstep(0.28, 0.88, rayNoise), 1.45);
+        float pulse = 0.78 + 0.22 * sin(uTime * 0.55 + shift * 2.1);
+
+        // Bright emerald-green lower edge -> teal -> soft purple/pink upper rays
+        vec3 colGreen  = vec3(0.18, 0.98, 0.42);
+        vec3 colTeal   = vec3(0.10, 0.82, 0.72);
+        vec3 colPurple = vec3(0.58, 0.26, 0.92);
+        vec3 colPink   = vec3(0.86, 0.34, 0.78);
+
+        float grad = clamp(y / 0.34, 0.0, 1.0);
+        vec3 col = mix(colGreen, colTeal, smoothstep(0.0, 0.32, grad));
+        col = mix(col, colPurple, smoothstep(0.28, 0.72, grad));
+        col = mix(col, colPink, smoothstep(0.65, 1.0, grad));
+
+        return col * mask * (0.45 + rays * 0.95) * pulse;
+      }
+
+      void main() {
+        vec3 d = normalize(vDir);
+        // Only render above horizon (with soft horizon fade)
+        float horizonFade = smoothstep(-0.02, 0.12, d.y);
+        if (horizonFade <= 0.001) discard;
+
+        // Seamless cylindrical coordinates around sky dome
+        float az = atan(d.z, d.x);
+        vec2 uv = vec2(az * 0.85, d.y);
+
+        vec3 col = vec3(0.0);
+        col += auroraCurtain(uv, 0.0,  0.42, 0.10) * 0.95;
+        col += auroraCurtain(uv, 3.7,  0.30, 0.17) * 0.75;
+        col += auroraCurtain(uv, 7.1, -0.24, 0.24) * 0.55;
+
+        // Brighter along the west sea horizon (yacht view)
+        float westBoost = 0.65 + 0.55 * smoothstep(0.2, -0.75, d.x);
+        gl_FragColor = vec4(col * horizonFade * westBoost * uIntensity, 0.92);
+      }
+    `,
+  });
+  const auroraSkyDome = new THREE.Mesh(new THREE.SphereGeometry(145, 40, 24), auroraSkyMat);
+  scene.add(auroraSkyDome);
+
+  // Soft green aurora glow light tinting the yacht & characters
+  const yachtAuroraLight = new THREE.PointLight('#39ff88', 2.4, 34, 1.4);
+  yachtAuroraLight.position.set(-34, 8.5, -9.5);
+  scene.add(yachtAuroraLight);
+
+  // Dark snowy mountain silhouettes flanking the sea horizon behind the yacht
+  const mountainGroup = new THREE.Group();
+  mountainGroup.position.set(-68, 0, -9.5);
+  mountainGroup.rotation.y = Math.PI / 2;
+  const mtnMat = mat('#182238', { roughness: 0.92 });
+  const snowMat = mat('#dcebff', { roughness: 0.78 });
+  const mtnSpecs = [
+    { x: -34, h: 19, r: 14 },
+    { x: -20, h: 14, r: 11 },
+    { x: -8,  h: 7,  r: 8 },
+    { x: 10,  h: 8,  r: 9 },
+    { x: 24,  h: 15, r: 12 },
+    { x: 38,  h: 20, r: 14 },
+  ];
+  for (const m of mtnSpecs) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(m.r, m.h, 7), mtnMat);
+    cone.position.set(m.x, m.h / 2 - 0.6, -10);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(m.r * 0.34, m.h * 0.34, 7), snowMat);
+    cap.position.set(m.x, m.h * 0.82 - 0.6, -10);
+    mountainGroup.add(cone, cap);
   }
-  scene.add(auroraGroup);
+  scene.add(mountainGroup);
 
   // Ambient Fireflies floating around the island
   const fireflyCount = 85;
@@ -317,12 +428,19 @@ export function buildWorld(scene, config) {
     giftSpots.push({ index: idx, note, position: pos, radius: 2.3 });
   });
 
-  // --- 10 Hidden Collectible Stars ---
+  // --- 10 Collectible Stars (ALL verified outdoors on dry land, zero inside museum!) ---
+  // Museum footprint is roughly x: [-19.5, -2.9], z: [-6.9, 7.3]
   const starSpots = [
-    [0, 1.1, 13.5], [4.5, 1.1, 10.5], [-4.5, 1.1, 10.5],
-    [8.2, 1.1, 5.5], [-8.5, 1.1, 7.5], [-11.5, 1.2, -1.0],
-    [-6.0, 1.2, -2.5], [10.5, 1.1, -5.5], [-3.8, 1.1, -9.0],
-    [3.8, 1.1, -9.0],
+    [0.0, 1.15, 13.0],   // 1. Dock entrance
+    [4.2, 1.15, 10.6],   // 2. East plaza
+    [-4.2, 1.15, 10.6],  // 3. West plaza (well in front of museum)
+    [8.2, 1.15, 6.2],    // 4. Near dance floor south
+    [13.5, 1.15, 4.5],   // 5. East edge near dance floor
+    [11.2, 1.15, -4.8],  // 6. Between dance floor & Ferris wheel
+    [6.5, 1.15, -10.2],  // 7. North-east sand
+    [-2.0, 1.15, -14.8], // 8. North sand behind Friendship Corner
+    [3.8, 1.15, -14.8],  // 9. North-east sand behind Friendship Corner
+    [1.8, 1.15, 4.2],    // 10. Central glowing path (guaranteed easy reach!)
   ];
   const collectibles = starSpots.map(([x, y, z]) => {
     const mesh = new THREE.Mesh(
@@ -418,6 +536,28 @@ export function buildWorld(scene, config) {
   exitSign.position.set(0, 3.8, museumD / 2 - 0.15);
   exitSign.rotation.y = Math.PI;
   museum.add(exitSign);
+
+  // Museum Lock Door (locks the entrance until all 10 stars are collected!)
+  const museumLockDoor = new THREE.Group();
+  const lockPanel = new THREE.Mesh(
+    new THREE.BoxGeometry(museumW - 0.6, museumH - 0.4, 0.25),
+    new THREE.MeshStandardMaterial({
+      color: '#1b1638',
+      transparent: true,
+      opacity: 0.92,
+      roughness: 0.4,
+    })
+  );
+  lockPanel.position.set(0, museumH / 2 - 0.2, museumD / 2 + 0.05);
+  const lockSign = new THREE.Mesh(
+    new THREE.BoxGeometry(5.6, 1.05, 0.18),
+    new THREE.MeshBasicMaterial({
+      map: makeSignTexture('Collect 10 stars to unlock', { width: 620, height: 110, fontSize: 34, bg: '#141130', fg: '#ffd27d', border: '#ff85ad' }),
+    })
+  );
+  lockSign.position.set(0, 2.5, museumD / 2 + 0.26);
+  museumLockDoor.add(lockPanel, lockSign);
+  museum.add(museumLockDoor);
 
   // Gold-framed clickable photos
   const texLoader = new THREE.TextureLoader();
@@ -635,12 +775,17 @@ export function buildWorld(scene, config) {
     yachtZone: new THREE.Vector3(-25.5, 0.5, -9.5),
     friendshipCenter,
     memoryZone: museumCenter.clone(),
+    museumLockDoor,
+    museumDoorZ: museumCenter.z + museumD / 2,
+    museumHalfW: museumW / 2,
     spawnLantern,
     update(time, dt, isBlackSky, isDancing) {
       water.position.y = -0.35 + Math.sin(time * 0.9) * 0.04;
 
-      // Aurora sway
-      auroraGroup.rotation.y = Math.sin(time * 0.12) * 0.08;
+      // Animate flowing GLSL aurora curtains & subtle water glow
+      auroraUniforms.uTime.value = time;
+      auroraUniforms.uIntensity.value = isBlackSky ? 0.0 : 1.0;
+      yachtAuroraLight.intensity = isBlackSky ? 0.0 : 2.1 + Math.sin(time * 0.8) * 0.45;
 
       // Bobbing balloons
       for (let i = 0; i < balloons.length; i++) {
@@ -695,7 +840,7 @@ export function buildWorld(scene, config) {
         friendshipSpot.intensity = THREE.MathUtils.lerp(friendshipSpot.intensity, 4.2, 0.06);
         moon.visible = false;
         stars.visible = false;
-        auroraGroup.visible = false;
+        auroraSkyDome.visible = false;
       } else {
         scene.background.lerp(new THREE.Color('#0f1336'), 0.04);
         scene.fog.color.lerp(new THREE.Color('#131940'), 0.04);
@@ -704,7 +849,7 @@ export function buildWorld(scene, config) {
         friendshipSpot.intensity = THREE.MathUtils.lerp(friendshipSpot.intensity, 0, 0.05);
         moon.visible = true;
         stars.visible = true;
-        auroraGroup.visible = true;
+        auroraSkyDome.visible = true;
       }
     },
   };
