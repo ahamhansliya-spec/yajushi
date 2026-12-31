@@ -11,15 +11,6 @@ const canvas = document.getElementById('game-canvas');
 const loadingScreen = document.getElementById('loading-screen');
 const loadingFill = document.getElementById('loading-fill');
 
-const countdownScreen = document.getElementById('countdown-screen');
-const countdownStarsCanvas = document.getElementById('countdown-stars');
-const countdownHeading = document.getElementById('countdown-heading');
-const countdownSubtitle = document.getElementById('countdown-subtitle');
-const cdDays = document.getElementById('cd-days');
-const cdHours = document.getElementById('cd-hours');
-const cdMinutes = document.getElementById('cd-minutes');
-const cdSeconds = document.getElementById('cd-seconds');
-
 const passwordScreen = document.getElementById('password-screen');
 const passwordCard = document.getElementById('password-card');
 const passwordTitle = document.getElementById('password-title');
@@ -72,45 +63,8 @@ const friendshipText = document.getElementById('friendship-text');
 const envelopeBtn = document.getElementById('envelope-btn');
 
 // Initial name-free text
-countdownHeading.textContent = CONFIG.countdownTitle;
-countdownSubtitle.textContent = CONFIG.countdownSubtitle;
 passwordTitle.textContent = CONFIG.passwordTitle;
 passwordBtn.textContent = CONFIG.passwordButton;
-
-// --- Starry Canvas for Countdown Screen ---
-function startCountdownStars() {
-  const ctx = countdownStarsCanvas.getContext('2d');
-  const resize = () => {
-    countdownStarsCanvas.width = window.innerWidth;
-    countdownStarsCanvas.height = window.innerHeight;
-  };
-  resize();
-  window.addEventListener('resize', resize);
-
-  const stars = Array.from({ length: 130 }, () => ({
-    x: Math.random(),
-    y: Math.random(),
-    r: 0.7 + Math.random() * 2.0,
-    speed: 0.8 + Math.random() * 2.2,
-    phase: Math.random() * Math.PI * 2,
-  }));
-
-  function draw(t) {
-    if (!countdownScreen.classList.contains('active')) return;
-    const w = countdownStarsCanvas.width;
-    const h = countdownStarsCanvas.height;
-    ctx.clearRect(0, 0, w, h);
-    for (const s of stars) {
-      const alpha = 0.25 + 0.75 * ((Math.sin(t * 0.001 * s.speed + s.phase) + 1) * 0.5);
-      ctx.fillStyle = `rgba(255, 248, 255, ${alpha.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    requestAnimationFrame(draw);
-  }
-  requestAnimationFrame(draw);
-}
 
 // --- Lazy-initialized 3D Scene (does NOT render or reveal anything before password!) ---
 let renderer, scene, camera, world, fireworks, hearts, audio, input, raycaster, pointerNDC, yajushi, aham;
@@ -239,53 +193,16 @@ function init3DWorld() {
 
 audio = new AudioManager(CONFIG.music.background);
 
-// --- Step 1: Countdown -> Step 2: Name Password ---
-const urlParams = new URLSearchParams(window.location.search);
-const previewMode = urlParams.get('preview') === '1';
-const targetMs = new Date(CONFIG.targetDate).getTime();
-let countdownInterval = null;
-
+// --- Step 1: Name Password ---
 function openPasswordGate() {
-  if (countdownInterval) {
-    clearInterval(countdownInterval);
-    countdownInterval = null;
-  }
-  countdownScreen.classList.remove('active');
   passwordScreen.classList.add('active');
   setTimeout(() => passwordInput.focus(), 250);
-}
-
-function updateCountdown() {
-  if (previewMode) {
-    openPasswordGate();
-    return;
-  }
-  const diff = targetMs - Date.now();
-  if (diff <= 0) {
-    openPasswordGate();
-    return;
-  }
-  const d = Math.floor(diff / (1000 * 60 * 60 * 24));
-  const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
-  const m = Math.floor((diff / (1000 * 60)) % 60);
-  const s = Math.floor((diff / 1000) % 60);
-  cdDays.textContent = String(d).padStart(2, '0');
-  cdHours.textContent = String(h).padStart(2, '0');
-  cdMinutes.textContent = String(m).padStart(2, '0');
-  cdSeconds.textContent = String(s).padStart(2, '0');
 }
 
 loadingFill.style.width = '100%';
 setTimeout(() => {
   loadingScreen.classList.remove('active');
-  if (previewMode || targetMs - Date.now() <= 0) {
-    openPasswordGate();
-  } else {
-    countdownScreen.classList.add('active');
-    startCountdownStars();
-    updateCountdown();
-    countdownInterval = setInterval(updateCountdown, 500);
-  }
+  openPasswordGate();
 }, 380);
 
 // Password submit (ignores capital letters & extra spaces)
