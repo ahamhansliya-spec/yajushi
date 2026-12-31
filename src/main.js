@@ -15,25 +15,41 @@ const countdownScreen = document.getElementById('countdown-screen');
 const countdownStarsCanvas = document.getElementById('countdown-stars');
 const countdownHeading = document.getElementById('countdown-heading');
 const countdownSubtitle = document.getElementById('countdown-subtitle');
-const countdownTimer = document.getElementById('countdown-timer');
 const cdDays = document.getElementById('cd-days');
 const cdHours = document.getElementById('cd-hours');
 const cdMinutes = document.getElementById('cd-minutes');
 const cdSeconds = document.getElementById('cd-seconds');
+
+const passwordScreen = document.getElementById('password-screen');
+const passwordCard = document.getElementById('password-card');
+const passwordTitle = document.getElementById('password-title');
+const passwordForm = document.getElementById('password-form');
+const passwordInput = document.getElementById('password-input');
+const passwordBtn = document.getElementById('password-btn');
+const passwordError = document.getElementById('password-error');
+
+const welcomeScreen = document.getElementById('welcome-screen');
+const welcomeHeading = document.getElementById('welcome-heading');
+const welcomeSubtitle = document.getElementById('welcome-subtitle');
 const beginBtn = document.getElementById('begin-btn');
 
 const hud = document.getElementById('hud');
 const hintPill = document.getElementById('hint-pill');
-const starPill = document.getElementById('star-pill');
+const starCountText = document.getElementById('star-count-text');
+const starArrow = document.getElementById('star-arrow');
 const lanternBtn = document.getElementById('lantern-btn');
 const muteBtn = document.getElementById('mute-btn');
 const actionBar = document.getElementById('action-bar');
 const actionBtn = document.getElementById('action-btn');
 
+const unlockModal = document.getElementById('unlock-modal');
+const goMuseumBtn = document.getElementById('go-museum-btn');
+
 const joystickZone = document.getElementById('joystick-zone');
 const joystickKnob = document.getElementById('joystick-knob');
 
 const mediaModal = document.getElementById('media-modal');
+const mediaCard = document.getElementById('media-card');
 const mediaClose = document.getElementById('media-close');
 const mediaPrev = document.getElementById('media-prev');
 const mediaNext = document.getElementById('media-next');
@@ -47,12 +63,13 @@ const cinemaBottom = document.getElementById('cinema-bottom');
 const friendshipOverlay = document.getElementById('friendship-overlay');
 const friendshipBanner = document.getElementById('friendship-banner');
 const friendshipText = document.getElementById('friendship-text');
+const envelopeBtn = document.getElementById('envelope-btn');
 
-// Editable initial text
+// Initial name-free text
 countdownHeading.textContent = CONFIG.countdownTitle;
 countdownSubtitle.textContent = CONFIG.countdownSubtitle;
-beginBtn.textContent = CONFIG.beginButton;
-friendshipText.textContent = CONFIG.friendshipMessage;
+passwordTitle.textContent = CONFIG.passwordTitle;
+passwordBtn.textContent = CONFIG.passwordButton;
 
 // --- Starry Canvas for Countdown Screen ---
 function startCountdownStars() {
@@ -89,48 +106,26 @@ function startCountdownStars() {
   requestAnimationFrame(draw);
 }
 
-// --- Three.js Setup ---
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
-
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 260);
-
-const world = buildWorld(scene, CONFIG);
-const fireworks = new FireworksSystem(scene);
-const hearts = new HeartParticles(scene);
-const audio = new AudioManager(CONFIG.music.background);
-const input = new InputController(canvas, joystickZone, joystickKnob);
-
-const raycaster = new THREE.Raycaster();
-const pointerNDC = new THREE.Vector2();
-
-// Characters
-const yajushi = createVoxelCharacter({ name: CONFIG.playerName, isFemale: true });
-const aham = createVoxelCharacter({ name: CONFIG.partnerName, isFemale: false });
-
+// --- Lazy-initialized 3D Scene (does NOT render or reveal anything before password!) ---
+let renderer, scene, camera, world, fireworks, hearts, audio, input, raycaster, pointerNDC, yajushi, aham;
 const START_POS = new THREE.Vector3(0, 0.48, 17.5);
-yajushi.root.position.copy(START_POS);
-aham.root.position.set(1.3, 0.48, 17.8);
-yajushi.root.rotation.y = Math.PI;
-aham.root.rotation.y = Math.PI;
-scene.add(yajushi.root);
-scene.add(aham.root);
+const STORAGE_KEY = 'ny2027_collected_stars_v2';
 
-// --- State ---
+let passwordPassed = false;
 let gameStarted = false;
 let flyoverActive = false;
 let flyoverTimer = 0;
-const FLYOVER_DURATION = 4.2;
+const FLYOVER_DURATION = 4.0;
 
-let starsCollected = 0;
+let collectedIndices = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  if (Array.isArray(saved)) saved.forEach((i) => collectedIndices.add(i));
+} catch {}
+let museumUnlocked = collectedIndices.size >= 10;
+
 let friendSceneActive = false;
-let friendPhase = 'idle'; // idle | kneel | spin360 | finale | hug | done
+let friendPhase = 'idle';
 let friendTimer = 0;
 let textFinaleFired = false;
 let friendCooldown = 0;
@@ -147,43 +142,110 @@ let isOnYacht = false;
 let currentAction = null;
 let heartCooldown = 2.4;
 let petalCooldown = 0.28;
-let fireworkCooldown = 0.8;
+let fireworkCooldown = 0.7;
 let mediaOpen = false;
 let currentMediaType = 'photo';
 let currentMediaIndex = 0;
-let isNewYearReached = false;
 
 function setHint(text) {
   if (hintPill.textContent !== text) hintPill.textContent = text;
 }
-
 function setCinemaBars(visible) {
   cinemaTop.classList.toggle('hidden', !visible);
   cinemaBottom.classList.toggle('hidden', !visible);
 }
+function updateStarHUD() {
+  starCountText.textContent = `Stars ${collectedIndices.size}/10`;
+  if (collectedIndices.size >= 10) starArrow.classList.add('hidden');
+}
 
-// --- Countdown Logic ---
+function init3DWorld() {
+  if (renderer) return;
+  canvas.classList.remove('hidden');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 260);
+  world = buildWorld(scene, CONFIG);
+  fireworks = new FireworksSystem(scene);
+  hearts = new HeartParticles(scene);
+  input = new InputController(canvas, joystickZone, joystickKnob);
+  raycaster = new THREE.Raycaster();
+  pointerNDC = new THREE.Vector2();
+
+  // Restore saved stars & lock state
+  collectedIndices.forEach((idx) => {
+    if (world.collectibles[idx]) {
+      world.collectibles[idx].collected = true;
+      world.collectibles[idx].mesh.visible = false;
+    }
+  });
+  world.museumLockDoor.visible = !museumUnlocked;
+  updateStarHUD();
+
+  yajushi = createVoxelCharacter({ name: CONFIG.playerName, isFemale: true });
+  aham = createVoxelCharacter({ name: CONFIG.partnerName, isFemale: false });
+  yajushi.root.position.copy(START_POS);
+  aham.root.position.set(1.3, 0.48, 17.8);
+  yajushi.root.rotation.y = Math.PI;
+  aham.root.rotation.y = Math.PI;
+  scene.add(yajushi.root);
+  scene.add(aham.root);
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (!gameStarted || flyoverActive || friendSceneActive || mediaOpen || isRidingFerris || !museumUnlocked) return;
+    pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, camera);
+    const hits = raycaster.intersectObjects(world.clickableMeshes, false);
+    if (hits.length > 0) {
+      const { mediaType, mediaIndex } = hits[0].object.userData;
+      openMedia(mediaType, mediaIndex);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  });
+
+  animate();
+}
+
+audio = new AudioManager(CONFIG.music.background);
+
+// --- Step 1: Countdown -> Step 2: Name Password ---
 const urlParams = new URLSearchParams(window.location.search);
 const previewMode = urlParams.get('preview') === '1';
 const targetMs = new Date(CONFIG.targetDate).getTime();
+let countdownInterval = null;
 
-function showNewYearReady() {
-  if (isNewYearReached) return;
-  isNewYearReached = true;
-  countdownHeading.textContent = CONFIG.newYearTitle;
-  countdownSubtitle.textContent = CONFIG.newYearSubtitle;
-  countdownTimer.classList.add('hidden');
-  beginBtn.classList.remove('hidden');
+function openPasswordGate() {
+  if (countdownInterval) {
+    clearInterval(countdownInterval);
+    countdownInterval = null;
+  }
+  countdownScreen.classList.remove('active');
+  passwordScreen.classList.add('active');
+  setTimeout(() => passwordInput.focus(), 250);
 }
 
 function updateCountdown() {
   if (previewMode) {
-    showNewYearReady();
+    openPasswordGate();
     return;
   }
   const diff = targetMs - Date.now();
   if (diff <= 0) {
-    showNewYearReady();
+    openPasswordGate();
     return;
   }
   const d = Math.floor(diff / (1000 * 60 * 60 * 24));
@@ -199,21 +261,49 @@ function updateCountdown() {
 loadingFill.style.width = '100%';
 setTimeout(() => {
   loadingScreen.classList.remove('active');
-  countdownScreen.classList.add('active');
-  startCountdownStars();
-  updateCountdown();
-  setInterval(updateCountdown, 500);
-}, 400);
+  if (previewMode || targetMs - Date.now() <= 0) {
+    openPasswordGate();
+  } else {
+    countdownScreen.classList.add('active');
+    startCountdownStars();
+    updateCountdown();
+    countdownInterval = setInterval(updateCountdown, 500);
+  }
+}, 380);
+
+// Password submit (ignores capital letters & extra spaces)
+passwordForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const entered = passwordInput.value.trim().toLowerCase();
+  const secret = CONFIG.secretName.trim().toLowerCase();
+  if (entered === secret) {
+    passwordPassed = true;
+    document.title = CONFIG.newYearTitle;
+    welcomeHeading.textContent = CONFIG.newYearTitle;
+    welcomeSubtitle.textContent = CONFIG.newYearSubtitle;
+    friendshipText.textContent = CONFIG.friendshipMessage;
+    passwordScreen.classList.remove('active');
+    welcomeScreen.classList.add('active');
+    audio.unlockAndStartBg();
+    init3DWorld();
+  } else {
+    passwordError.textContent = CONFIG.passwordWrongMessage;
+    passwordError.classList.remove('hidden');
+    passwordCard.classList.remove('shake');
+    void passwordCard.offsetWidth;
+    passwordCard.classList.add('shake');
+  }
+});
 
 beginBtn.addEventListener('click', () => {
   audio.unlockAndStartBg();
-  countdownScreen.classList.remove('active');
+  welcomeScreen.classList.remove('active');
   hud.classList.remove('hidden');
   gameStarted = true;
   flyoverActive = true;
   flyoverTimer = 0;
   input.setEnabled(false);
-  setHint(CONFIG.hints.start);
+  setHint(museumUnlocked ? CONFIG.hints.museumUnlocked : CONFIG.hints.start);
 });
 
 muteBtn.addEventListener('click', () => {
@@ -222,11 +312,20 @@ muteBtn.addEventListener('click', () => {
 });
 
 lanternBtn.addEventListener('click', () => {
+  if (!world) return;
   world.spawnLantern();
   world.spawnLantern();
 });
 
-// --- Media & Gift Note Modal ---
+goMuseumBtn.addEventListener('click', () => {
+  unlockModal.classList.remove('active');
+  yajushi.root.position.set(world.memoryZone.x, 0.48, world.museumDoorZ + 1.5);
+  aham.root.position.set(world.memoryZone.x + 1.2, 0.48, world.museumDoorZ + 1.8);
+  yajushi.root.rotation.y = Math.PI;
+  input.setEnabled(true);
+});
+
+// --- Media Viewer Modal (Photos, Landscape Video with Sound, Gift Notes, Letter) ---
 function openMedia(type, index) {
   currentMediaType = type;
   currentMediaIndex = index;
@@ -239,6 +338,7 @@ function openMedia(type, index) {
   mediaBody.innerHTML = '';
   mediaTitle.textContent = item.title;
   mediaCaption.textContent = item.caption;
+  mediaCard.classList.remove('video-rotated-landscape');
 
   const showNav = type === 'photo' && CONFIG.photos.length > 1;
   mediaPrev.classList.toggle('hidden', !showNav);
@@ -246,26 +346,25 @@ function openMedia(type, index) {
 
   if (type === 'photo') {
     const img = document.createElement('img');
-    img.src = item.file;
+    img.src = encodeURI(item.file);
     img.alt = item.title;
-    img.onerror = () => {
-      mediaBody.innerHTML = `<div class="placeholder-card"><div class="big-emoji">🖼️</div><p>Add <strong>${item.file}</strong> to show your photo here.</p></div>`;
-    };
     mediaBody.appendChild(img);
   } else {
+    // Pause background song while video plays with its own sound!
+    audio.pauseForVideo();
     const video = document.createElement('video');
-    video.src = item.file;
+    video.src = encodeURI(item.file);
     video.controls = true;
     video.playsInline = true;
     video.autoplay = true;
-    video.addEventListener('play', () => audio.setDucked(true));
-    video.addEventListener('pause', () => audio.setDucked(false));
-    video.addEventListener('ended', () => audio.setDucked(false));
-    video.onerror = () => {
-      audio.setDucked(false);
-      mediaBody.innerHTML = `<div class="placeholder-card"><div class="big-emoji">🎬</div><p>Add <strong>${item.file}</strong> (MP4 H.264) to play your video here.</p></div>`;
-    };
+    video.muted = false;
+    video.style.maxWidth = '100%';
+    video.style.maxHeight = '76vh';
+    video.style.width = '100%';
+    video.style.objectFit = 'contain';
     mediaBody.appendChild(video);
+    const p = video.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
   }
 
   mediaModal.classList.add('active');
@@ -275,6 +374,7 @@ function openGiftNote(note) {
   currentMediaType = 'gift';
   mediaOpen = true;
   input.setEnabled(false);
+  mediaCard.classList.remove('video-rotated-landscape');
   mediaPrev.classList.add('hidden');
   mediaNext.classList.add('hidden');
   mediaBody.innerHTML = `<div class="placeholder-card"><div class="big-emoji">🎁</div><p style="font-size:1.1rem;color:#fff;line-height:1.6;">${note.message}</p></div>`;
@@ -283,12 +383,29 @@ function openGiftNote(note) {
   mediaModal.classList.add('active');
 }
 
+function openNewYearLetter() {
+  currentMediaType = 'letter';
+  mediaOpen = true;
+  input.setEnabled(false);
+  mediaCard.classList.remove('video-rotated-landscape');
+  mediaPrev.classList.add('hidden');
+  mediaNext.classList.add('hidden');
+  mediaBody.innerHTML = `<div class="placeholder-card" style="text-align:left;"><p style="font-size:1.05rem;color:#fff;line-height:1.7;white-space:pre-line;">${CONFIG.newYearNote}</p></div>`;
+  mediaTitle.textContent = 'A letter for you 💌';
+  mediaCaption.textContent = 'Happy New Year 2027!';
+  mediaModal.classList.add('active');
+}
+
+envelopeBtn.addEventListener('click', openNewYearLetter);
+
 function closeMedia() {
+  const wasVideo = currentMediaType === 'video';
   mediaOpen = false;
-  audio.setDucked(false);
   const vid = mediaBody.querySelector('video');
   if (vid) vid.pause();
+  mediaCard.classList.remove('video-rotated-landscape');
   mediaModal.classList.remove('active');
+  if (wasVideo) audio.resumeAfterVideo();
   if (!friendSceneActive && !isRidingFerris && !isDancing && !flyoverActive) {
     input.setEnabled(true);
   }
@@ -299,7 +416,6 @@ mediaPrev.addEventListener('click', (e) => {
   const n = CONFIG.photos.length;
   openMedia('photo', (currentMediaIndex - 1 + n) % n);
 });
-
 mediaNext.addEventListener('click', (e) => {
   e.stopPropagation();
   const n = CONFIG.photos.length;
@@ -324,20 +440,7 @@ mediaModal.addEventListener('click', (e) => {
   if (e.target === mediaModal) closeMedia();
 });
 
-// Tap / Click ANY photo or video in the Museum without walking right up
-canvas.addEventListener('pointerup', (e) => {
-  if (!gameStarted || flyoverActive || friendSceneActive || mediaOpen || isRidingFerris) return;
-  pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
-  pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
-  raycaster.setFromCamera(pointerNDC, camera);
-  const hits = raycaster.intersectObjects(world.clickableMeshes, false);
-  if (hits.length > 0) {
-    const { mediaType, mediaIndex } = hits[0].object.userData;
-    openMedia(mediaType, mediaIndex);
-  }
-});
-
-// --- Ferris Wheel ---
+// --- Ferris Wheel, Dance & Yacht ---
 function startFerrisRide() {
   isRidingFerris = true;
   ferrisRideTimer = 0;
@@ -363,10 +466,9 @@ function exitFerrisRide() {
   yajushi.root.rotation.y = Math.PI;
   aham.root.rotation.y = Math.PI;
   input.setEnabled(true);
-  setHint(CONFIG.hints.start);
+  setHint(museumUnlocked ? CONFIG.hints.museumUnlocked : CONFIG.hints.start);
 }
 
-// --- Couple / Bestie Dance ---
 function startCoupleDance() {
   isDancing = true;
   danceTimer = 0;
@@ -388,19 +490,33 @@ function stopCoupleDance() {
   yajushi.root.position.set(world.danceCenter.x - 0.7, 0.48, world.danceCenter.z);
   aham.root.position.set(world.danceCenter.x + 0.7, 0.48, world.danceCenter.z);
   input.setEnabled(true);
-  setHint(CONFIG.hints.start);
+  setHint(museumUnlocked ? CONFIG.hints.museumUnlocked : CONFIG.hints.start);
 }
 
-// --- Action Button ---
+function enterYacht() {
+  isOnYacht = true;
+  input.setEnabled(false);
+  yajushi.root.position.copy(world.yachtStandPoint);
+  aham.root.position.set(world.yachtStandPoint.x, 0.55, world.yachtStandPoint.z + 1.1);
+  yajushi.root.rotation.y = -Math.PI / 2;
+  aham.root.rotation.y = -Math.PI / 2;
+  setHint(CONFIG.hints.yacht);
+  actionBtn.textContent = 'Back to island';
+  actionBar.classList.remove('hidden');
+}
+
+function exitYacht() {
+  isOnYacht = false;
+  yajushi.root.position.set(world.yachtZone.x + 2.5, 0.48, world.yachtZone.z);
+  aham.root.position.set(world.yachtZone.x + 2.5, 0.48, world.yachtZone.z + 1.2);
+  input.setEnabled(true);
+  setHint(museumUnlocked ? CONFIG.hints.museumUnlocked : CONFIG.hints.start);
+}
+
 actionBtn.addEventListener('click', () => {
-  if (isRidingFerris) {
-    exitFerrisRide();
-    return;
-  }
-  if (isDancing) {
-    stopCoupleDance();
-    return;
-  }
+  if (isRidingFerris) { exitFerrisRide(); return; }
+  if (isDancing) { stopCoupleDance(); return; }
+  if (isOnYacht) { exitYacht(); return; }
   if (!currentAction) return;
 
   if (currentAction.type === 'photo' || currentAction.type === 'video') {
@@ -412,22 +528,11 @@ actionBtn.addEventListener('click', () => {
   } else if (currentAction.type === 'ferris') {
     startFerrisRide();
   } else if (currentAction.type === 'yacht') {
-    isOnYacht = !isOnYacht;
-    if (isOnYacht) {
-      yajushi.root.position.copy(world.yachtStandPoint);
-      aham.root.position.set(world.yachtStandPoint.x, 0.55, world.yachtStandPoint.z + 1.1);
-      yajushi.root.rotation.y = -Math.PI / 2;
-      aham.root.rotation.y = -Math.PI / 2;
-      setHint(CONFIG.hints.yacht);
-    } else {
-      yajushi.root.position.set(world.yachtZone.x + 2.5, 0.48, world.yachtZone.z);
-      aham.root.position.set(world.yachtZone.x + 2.5, 0.48, world.yachtZone.z + 1.2);
-      setHint(CONFIG.hints.start);
-    }
+    enterYacht();
   }
 });
 
-// --- Friendship Corner 360° Surprise Scene (open from the start!) ---
+// --- Friendship Corner 360° Surprise Scene ---
 function startFriendshipScene() {
   friendSceneActive = true;
   friendPhase = 'kneel';
@@ -443,6 +548,7 @@ function startFriendshipScene() {
   setCinemaBars(true);
   friendshipOverlay.classList.remove('hidden');
   friendshipBanner.classList.add('hidden');
+  envelopeBtn.classList.add('hidden');
 
   const c = world.friendshipCenter;
   yajushi.resetPose();
@@ -466,7 +572,7 @@ function endFriendshipScene() {
   yajushi.root.position.set(world.friendshipCenter.x, 0.48, world.friendshipCenter.z + 4.8);
   aham.root.position.set(world.friendshipCenter.x + 1.2, 0.48, world.friendshipCenter.z + 4.8);
   input.setEnabled(true);
-  setHint(CONFIG.hints.start);
+  setHint(museumUnlocked ? CONFIG.hints.museumUnlocked : CONFIG.hints.start);
 }
 
 // --- Main Loop ---
@@ -474,8 +580,32 @@ const clock = new THREE.Clock();
 const camTarget = new THREE.Vector3();
 const camDesired = new THREE.Vector3();
 
+function updateStarArrow() {
+  if (collectedIndices.size >= 10) {
+    starArrow.classList.add('hidden');
+    return;
+  }
+  let nearest = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < world.collectibles.length; i++) {
+    const c = world.collectibles[i];
+    if (c.collected) continue;
+    const d = yajushi.root.position.distanceTo(c.mesh.position);
+    if (d < bestDist) {
+      bestDist = d;
+      nearest = c.mesh.position;
+    }
+  }
+  if (!nearest) return;
+  const dx = nearest.x - yajushi.root.position.x;
+  const dz = nearest.z - yajushi.root.position.z;
+  const angle = Math.atan2(dx, dz) - input.cameraYaw;
+  starArrow.style.transform = `rotate(${-angle}rad)`;
+}
+
 function animate() {
   requestAnimationFrame(animate);
+  if (!renderer) return;
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
@@ -486,20 +616,19 @@ function animate() {
 
   if (friendCooldown > 0) friendCooldown -= dt;
 
-  // Ambient fireworks on New Year welcome screen
-  if (isNewYearReached && !gameStarted) {
+  // Fireworks on welcome screen after password is entered
+  if (passwordPassed && !gameStarted) {
     fireworkCooldown -= dt;
     if (fireworkCooldown <= 0) {
-      fireworkCooldown = 1.1 + Math.random() * 1.1;
+      fireworkCooldown = 0.9 + Math.random() * 1.0;
       fireworks.spawnBurst(
         new THREE.Vector3((Math.random() - 0.5) * 26, 12 + Math.random() * 9, -12 - Math.random() * 14),
-        { heart: false, size: 1.0 }
+        { heart: false, size: 1.05 }
       );
     }
   }
 
   if (gameStarted && flyoverActive) {
-    // Opening cinematic flyover sweeping over the festival island
     flyoverTimer += dt;
     const p = Math.min(1, flyoverTimer / FLYOVER_DURATION);
     const angle = THREE.MathUtils.lerp(Math.PI * 0.65, Math.PI, p);
@@ -512,7 +641,14 @@ function animate() {
       input.setEnabled(true);
     }
   } else if (gameStarted && !friendSceneActive) {
-    if (isRidingFerris) {
+    if (isOnYacht) {
+      // Smooth northern lights view behind both characters looking out to sea
+      camDesired.set(world.yachtStandPoint.x + 5.8, 3.1, world.yachtStandPoint.z + 0.5);
+      camera.position.lerp(camDesired, 0.05);
+      camera.lookAt(-58, 12, world.yachtStandPoint.z);
+      actionBtn.textContent = 'Back to island';
+      actionBar.classList.remove('hidden');
+    } else if (isRidingFerris) {
       ferrisRideTimer += dt;
       world.ferrisWheel.rotation.z = (ferrisRideTimer / FERRIS_DURATION) * Math.PI * 2;
       const gondola = world.gondolaPivots[0];
@@ -555,10 +691,8 @@ function animate() {
       actionBar.classList.remove('hidden');
       if (danceTimer >= DANCE_DURATION) stopCoupleDance();
     } else {
-      // Normal walking & following
       const move = input.getMoveInput();
       if (Math.hypot(move.x, move.z) > 0.05 && !mediaOpen) {
-        isOnYacht = false;
         const speed = 6.4;
         const forward = new THREE.Vector3(-Math.sin(input.cameraYaw), 0, -Math.cos(input.cameraYaw));
         const right = new THREE.Vector3(Math.cos(input.cameraYaw), 0, -Math.sin(input.cameraYaw));
@@ -567,11 +701,21 @@ function animate() {
           dir.normalize();
           const nx = yajushi.root.position.x + dir.x * speed * dt;
           const nz = yajushi.root.position.z + dir.z * speed * dt;
+
+          // Block entry into the museum while locked
+          const tryingLockedMuseum =
+            !museumUnlocked &&
+            Math.abs(nx - world.memoryZone.x) < world.museumHalfW &&
+            nz < world.museumDoorZ + 0.6 &&
+            nz > world.memoryZone.z - 8;
+
           const onDock = Math.abs(nx) < 2.3 && nz >= 11 && nz <= 23.2;
           const onIsland = Math.hypot(nx, nz + 1) < 24.5;
-          if (onDock || onIsland) {
+          if ((onDock || onIsland) && !tryingLockedMuseum) {
             yajushi.root.position.x = nx;
             yajushi.root.position.z = nz;
+          } else if (tryingLockedMuseum) {
+            setHint(CONFIG.hints.museumLocked);
           }
           yajushi.root.rotation.y = Math.atan2(dir.x, dir.z);
           yajushi.setWalking(speed, dt);
@@ -580,44 +724,55 @@ function animate() {
         yajushi.setWalking(0, dt);
       }
 
-      // Collect hidden stars
-      for (const c of world.collectibles) {
-        if (!c.collected && yajushi.root.position.distanceTo(c.mesh.position) < 1.5) {
+      // Collect hidden stars with sparkle sound + localStorage save
+      for (let i = 0; i < world.collectibles.length; i++) {
+        const c = world.collectibles[i];
+        if (!c.collected && yajushi.root.position.distanceTo(c.mesh.position) < 1.6) {
           c.collected = true;
           c.mesh.visible = false;
-          starsCollected++;
-          starPill.textContent = `⭐ ${starsCollected} / ${world.collectibles.length}`;
-          if (starsCollected === world.collectibles.length) {
-            setHint(CONFIG.hints.allStars);
+          collectedIndices.add(i);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify([...collectedIndices]));
+          } catch {}
+          audio.playStarChime();
+          hearts.spawn(c.mesh.position.clone().add(new THREE.Vector3(0, 0.5, 0)), 0.45);
+          updateStarHUD();
+          if (collectedIndices.size >= 10 && !museumUnlocked) {
+            museumUnlocked = true;
+            world.museumLockDoor.visible = false;
+            input.setEnabled(false);
+            unlockModal.classList.add('active');
+            setHint(CONFIG.hints.museumUnlocked);
           }
         }
       }
+      updateStarArrow();
 
       // Aham follows beside Yajushi
-      if (!isOnYacht) {
-        const targetPos = new THREE.Vector3(yajushi.root.position.x + 1.35, yajushi.root.position.y, yajushi.root.position.z + 0.45);
-        const toTarget = targetPos.sub(aham.root.position);
-        const dist = toTarget.length();
-        if (dist > 0.35) {
-          const followSpeed = Math.min(6.2, dist * 2.4);
-          toTarget.normalize();
-          aham.root.position.x += toTarget.x * followSpeed * dt;
-          aham.root.position.z += toTarget.z * followSpeed * dt;
-          aham.root.rotation.y = Math.atan2(toTarget.x, toTarget.z);
-          aham.setWalking(followSpeed, dt);
-        } else {
-          aham.setWalking(0, dt);
-          aham.root.rotation.y = Math.atan2(yajushi.root.position.x - aham.root.position.x, yajushi.root.position.z - aham.root.position.z);
-        }
+      const targetPos = new THREE.Vector3(yajushi.root.position.x + 1.35, yajushi.root.position.y, yajushi.root.position.z + 0.45);
+      const toTarget = targetPos.sub(aham.root.position);
+      const dist = toTarget.length();
+      if (dist > 0.35) {
+        const followSpeed = Math.min(6.2, dist * 2.4);
+        toTarget.normalize();
+        aham.root.position.x += toTarget.x * followSpeed * dt;
+        aham.root.position.z += toTarget.z * followSpeed * dt;
+        aham.root.rotation.y = Math.atan2(toTarget.x, toTarget.z);
+        aham.setWalking(followSpeed, dt);
+      } else {
+        aham.setWalking(0, dt);
+        aham.root.rotation.y = Math.atan2(yajushi.root.position.x - aham.root.position.x, yajushi.root.position.z - aham.root.position.z);
       }
 
       // Proximity action buttons
       currentAction = null;
       if (!mediaOpen) {
-        for (const spot of world.mediaSpots) {
-          if (yajushi.root.position.distanceTo(spot.position) < spot.radius) {
-            currentAction = { type: spot.type, index: spot.index, label: spot.type === 'video' ? 'Watch Video 🎬' : 'View Photo 🖼️' };
-            break;
+        if (museumUnlocked) {
+          for (const spot of world.mediaSpots) {
+            if (yajushi.root.position.distanceTo(spot.position) < spot.radius) {
+              currentAction = { type: spot.type, index: spot.index, label: spot.type === 'video' ? 'Watch Video 🎬' : 'View Photo 🖼️' };
+              break;
+            }
           }
         }
         if (!currentAction) {
@@ -635,7 +790,7 @@ function animate() {
           currentAction = { type: 'ferris', label: 'Ride Ferris Wheel 🎡' };
         }
         if (!currentAction && yajushi.root.position.distanceTo(world.yachtZone) < 4.2) {
-          currentAction = { type: 'yacht', label: isOnYacht ? 'Return to Dock' : 'Stand on Yacht 🛥️' };
+          currentAction = { type: 'yacht', label: 'Stand on Yacht 🛥️' };
         }
       }
 
@@ -646,19 +801,18 @@ function animate() {
         actionBar.classList.add('hidden');
       }
 
-      // Friendship Corner opens straight away — no museum lock!
+      // Friendship Corner opens anytime!
       if (friendCooldown <= 0 && yajushi.root.position.distanceTo(world.friendshipCenter) < 3.0) {
         startFriendshipScene();
       }
 
-      // Follow camera (pulled closer inside Museum so walls don't block)
       const inMuseum = yajushi.root.position.distanceTo(world.memoryZone) < 8.5;
-      const dist = inMuseum ? 6.4 : 9.6;
+      const camDist = inMuseum ? 6.4 : 9.6;
       camTarget.set(yajushi.root.position.x, yajushi.root.position.y + 1.5, yajushi.root.position.z);
       camDesired.set(
-        camTarget.x + Math.sin(input.cameraYaw) * Math.cos(input.cameraPitch) * dist,
-        camTarget.y + Math.sin(input.cameraPitch) * dist,
-        camTarget.z + Math.cos(input.cameraYaw) * Math.cos(input.cameraPitch) * dist
+        camTarget.x + Math.sin(input.cameraYaw) * Math.cos(input.cameraPitch) * camDist,
+        camTarget.y + Math.sin(input.cameraPitch) * camDist,
+        camTarget.z + Math.cos(input.cameraYaw) * Math.cos(input.cameraPitch) * camDist
       );
       camera.position.lerp(camDesired, 0.08);
       camera.lookAt(camTarget);
@@ -684,7 +838,6 @@ function animate() {
         friendTimer = 0;
       }
     } else if (friendPhase === 'spin360') {
-      // Reveal bouquet & smoothly rotate camera a FULL 360° over 8 seconds!
       aham.setKneeling(1);
       aham.setHoldingBouquet(Math.min(1, friendTimer / 0.9));
       const angle = (friendTimer / 8.0) * Math.PI * 2;
@@ -695,7 +848,6 @@ function animate() {
         friendTimer = 0;
       }
     } else if (friendPhase === 'finale') {
-      // Pure black sky + fireworks + "Yajushi & Aham, Besties" + glowing banner
       camDesired.set(c.x, 2.35, c.z + 6.8);
       camera.position.lerp(camDesired, 0.05);
       camera.lookAt(focus);
@@ -708,20 +860,20 @@ function animate() {
           { heart: false, size: 1.15 }
         );
       }
-
       if (!textFinaleFired) {
         textFinaleFired = true;
         fireworks.spawnTextBurst(CONFIG.friendshipFireworkText, new THREE.Vector3(c.x, 7.6, c.z - 10));
         friendshipBanner.classList.remove('hidden');
+        if (CONFIG.newYearNote && CONFIG.newYearNote.trim().length > 0) {
+          envelopeBtn.classList.remove('hidden');
+        }
         for (let i = 0; i < 6; i++) world.spawnLantern();
       }
-
-      if (friendTimer > 4.2) {
+      if (friendTimer > 4.6) {
         friendPhase = 'hug';
         friendTimer = 0;
       }
     } else if (friendPhase === 'hug') {
-      // Friendly bestie hug!
       aham.setKneeling(0);
       aham.setHoldingBouquet(0);
       yajushi.root.position.x = THREE.MathUtils.lerp(yajushi.root.position.x, c.x - 0.36, 0.05);
@@ -747,12 +899,3 @@ function animate() {
 
   renderer.render(scene, camera);
 }
-
-animate();
-
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-});
